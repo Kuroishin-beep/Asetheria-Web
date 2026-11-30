@@ -18,6 +18,8 @@ const PUBLIC_PATHS = [
   "/api/auth/register",
   "/api/auth/forgot",
   "/api/health",
+  // Foundry VTT sync: no session cookie; each route checks the FOUNDRY_SYNC_TOKEN bearer token itself.
+  "/api/foundry",
   // The landing page's own art (the DM's map of the continent), shown to strangers.
   "/landing",
 ];

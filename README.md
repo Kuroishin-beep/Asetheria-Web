@@ -277,6 +277,23 @@ take a backup from `/admin` before a large one.
 
 ---
 
+## Foundry VTT sync
+
+The [`foundry-module/asetheria-codex-sync`](foundry-module) module connects a Foundry world to the codex:
+it pulls entries into journals (the players' view, or the DM view with secret blocks as Foundry secrets
+and DM notes on GM-only pages), and pushes session logs and player characters back. The site side is
+`/api/foundry/*`, protected by the `FOUNDRY_SYNC_TOKEN` bearer token and CORS for `FOUNDRY_ORIGINS`;
+see [foundry-module/README.md](foundry-module/README.md) for setup.
+
+### Shop catalogues
+
+Twelve shop catalogues (four merchant tiers, house exclusives, legendary artisans, empire-locked
+equipment and services) live at `/books/catalogues/` (players) and `/books/dm-catalogues/` (DM), with
+codex entries under **Shop Catalogues of Asetheria**. The generator is in
+[`scripts/shop-catalogues/`](scripts/shop-catalogues).
+
+---
+
 ## Tech
 
 Next.js 16 (App Router) · React 19 · TypeScript · Neon Postgres + pgvector ·
