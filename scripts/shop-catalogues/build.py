@@ -344,6 +344,63 @@ def foundry_html(c, dm):
     body = re.sub(r"\s+—\s+", ", ", body).replace("—", ", ")
     return body
 
+
+
+def nodash(body):
+    body = body.replace('<td class="n">—</td>', '<td class="n">none</td>').replace(">—<", ">none<")
+    body = re.sub(r"(\d(?:st|nd|rd|th)?)–(\d)", r"\1 to \2", body)
+    body = re.sub(r"\s+—\s+", ", ", body).replace("—", ", ")
+    return body
+
+
+def services_table(c, note):
+    rows = "".join("<tr><td>{}</td><td class=\"n\">{}</td><td>{}</td></tr>".format(E(n), *map(E, svc_price(cost, nt))) for n, cost, nt in c["services"])
+    return f'<h3>Services</h3><p class="legend">{E(note)}</p><table><thead><tr><th>Service</th><th class="n">Price</th><th>Notes</th></tr></thead><tbody>{rows}</tbody></table>'
+
+
+def tier_pages(c):
+    """One journal page per merchant tier, each showing only what that tier sells."""
+    caps = c["caps"]
+    t1, t2, t3, t4 = TIERS
+    def head(t):
+        names = " · ".join(EMPIRES[k] + ": <b>" + E(t["local"][k]) + "</b>" for k in EMPIRES)
+        return '<h2>' + E(c["title"]) + ": " + E(t["name"]) + '</h2><p class="names">' + names + "</p><p><em>" + E(t["where"]) + "</em></p>"
+
+    cap = lambda m: f'<p class="legend"><b>Hard sell</b> {caps[0]*m:,} gp · <b>daily cap</b> {caps[1]*m:,} gp. Above the hard sell the merchant haggles hard; the cap is the most the shop pays out in a day.</p>'
+    extra = "".join(f"<h3>{E(label)}</h3>" + stock_table(BASE[key]) for key, label in c.get("themes", []))
+    extra += simple_table(TEMPLE_CASTERS) if c["src"] == "temple" else ""
+    extra += "".join(simple_table(TABLES[t]) for t in c.get("tables", []))
+    legend = '<p class="legend">● available in that locale · ◆ sold only to clergy and proven devout members of the faith. Ltd: a waystation or hamlet · Rural: a village · Urban: a town or city · Prem.: a great market.</p>'
+
+    journeyman = (head(t1) + f'<p>{E(c["intro"])}</p>' + cap(1) + "<h3>Stock</h3>" + legend + stock_table(BASE[c["src"]]) + extra
+                  + services_table(c, "Done by the shop itself, at the posted price."))
+
+    commissions = "".join(f"<tr><td><b>{E(n)}</b></td><td>{E(pr)}</td><td>{E(tx)}</td></tr>" for n, pr, tx in c["commissions"])
+    locked = "".join(f'<h4>{E(EMPIRES[k])}</h4>{items_table(c["locked"][k])}' for k in EMPIRES)
+    master = (head(t2) + cap(2) + f'<p>{E(t2["sells"])}</p>'
+              + '<h3>Stock</h3><p>The whole standard stock below is on hand in any locale, always at the Normal price or above.</p>' + legend + stock_table(BASE[c["src"]]) + extra
+              + f'<h3>Commissions</h3><table><thead><tr><th>Commission</th><th>Price · time</th><th>What you get</th></tr></thead><tbody>{commissions}</tbody></table>'
+              + f'<h3>Empire-locked equipment</h3><p>A master sells the locked equipment of their own empire only. Outside it, only a shady dealer has one, at triple the price.</p>{locked}'
+              + services_table(c, "A master adds 25% to a service and does it in half the time."))
+
+    houses = "".join(
+        f'<h3>{E(h["house"])}</h3><p><em>{E(FOUND[h["found"]])} · {E(h["of"])} · {E(h["where"])}</em></p><p>{E(h["note"])}</p>{items_table(h["items"])}'
+        for h in c["exclusives"])
+    grandmaster = (head(t3) + cap(4) + f'<p>{E(t3["find"])}</p>'
+                   + "<h3>House exclusives</h3><p>Made by the house and sold to no one else.</p>" + houses
+                   + '<h3>Commissions in special materials</h3><p>Every Master commission, plus work in the house\'s own materials and techniques, at the DM\'s price.</p>'
+                   + "<h3>Standard stock</h3><p>Everything in the standard stock, always on hand, at the Expensive price and of the best quality.</p>"
+                   + services_table(c, "A grandmaster's house does it the same day, for double the price."))
+
+    artisans = "".join(
+        f'<h3>{E(a["name"])}, {E(a["title"])}</h3><p><em>{E(FOUND[a["found"]])} · {E(a["home"])}</em></p><p>{E(a["text"])}</p>'
+        f'<p><strong>Commission.</strong> {E(a["commission"])}</p><p><em>What the street says:</em> {E(a["rumour"])}</p>'
+        for a in c["legendary"])
+    legendary = (head(t4) + f'<p>{E(t4["find"])}</p><p>There are {len(c["legendary"])} on the continent.</p>' + artisans)
+
+    return [dict(name=f"{n}. {t['name']}", tier=n, html=nodash(h)) for n, t, h in
+            ((1, t1, journeyman), (2, t2, master), (3, t3, grandmaster), (4, t4, legendary))]
+
 fitems, fjournals = [], []
 for c in CATALOGUES:
     for k in EMPIRES:
@@ -355,7 +412,7 @@ for c in CATALOGUES:
             fitems.append(foundry_item(it, ["House Exclusives", c["title"]],
                                        dict(profession=c["profession"], tier="III", house=h["house"], line=f"Tier III exclusive of {h['house']} ({h['where']})")))
     fjournals.append(dict(
-        name=f"{c['title']}: Catalogue", html=foundry_html(c, False), dmHtml=foundry_html(c, True), pdf=f"{FOUNDRY_DIR}/{c['slug']}.pdf", dmPdf=f"{FOUNDRY_DIR}/dm/{c['slug']}.pdf",
+        name=f"{c['title']}: Catalogue", html=foundry_html(c, False), dmHtml=foundry_html(c, True), tiers=tier_pages(c), pdf=f"{FOUNDRY_DIR}/{c['slug']}.pdf", dmPdf=f"{FOUNDRY_DIR}/dm/{c['slug']}.pdf",
         services="<table><tr><th>Service</th><th>Price</th><th>Notes</th></tr>" + "".join(
             "<tr><td>{}</td><td>{}</td><td>{}</td></tr>".format(E(n), *map(E, svc_price(cost, note))) for n, cost, note in c["services"]) + "</table>",
         legendary="".join(f"<h3>{E(a['name'])}, {E(a['title'])}</h3><p><em>{E(FOUND[a['found']])} · {E(a['home'])}</em></p><p>{E(a['text'])}</p>"

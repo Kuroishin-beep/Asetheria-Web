@@ -1,6 +1,6 @@
 // Asetheria shop catalogues -> Foundry (any world, dnd5e 5.x). Run as the Gamemaster. Safe to run again.
-// Journal folder "Shop Catalogues": one journal per catalogue with HTML pages (Catalogue, Services,
-// DM edition [GM only]) plus "How the Shop Tiers Work". Journals made by an earlier version with PDF
+// Journal folder "Shop Catalogues": one journal per catalogue with a page per merchant tier
+// (Journeyman, Master: players can read; Grandmaster, Legendary: GM only) plus a GM-only "How the Shop Tiers Work". Journals made by an earlier version with PDF
 // pages are converted in place. Item folders: "Empire-Locked Equipment/<empire>", "House Exclusives/<catalogue>".
 (async () => {
   if (!game.user.isGM) return ui.notifications.error("Run this as the Gamemaster.");
@@ -27,10 +27,12 @@
   const jFolder = await folderPath("JournalEntry", ["Shop Catalogues"]);
   let created = 0, converted = 0;
 
-  if (!game.journal.find((j) => j.name === "How the Shop Tiers Work" && j.folder?.id === jFolder)) {
+  const tiersJournal = game.journal.find((j) => j.name === "How the Shop Tiers Work" && j.folder?.id === jFolder);
+  if (tiersJournal && tiersJournal.ownership.default !== NONE) await tiersJournal.update({ ownership: { default: NONE } });
+  if (!tiersJournal) {
     const rows = data.tiers.map((t) => `<tr><td><strong>${t.n}. ${t.name}</strong></td><td>${t.local.invicta}</td><td>${t.local.hellenoria}</td><td>${t.local.acheaoria}</td><td>${t.where}</td><td>${t.find}</td><td>${t.sells}</td></tr>`).join("");
     await JournalEntry.create({
-      name: "How the Shop Tiers Work", folder: jFolder, ownership: { default: OBSERVER },
+      name: "How the Shop Tiers Work", folder: jFolder, ownership: { default: NONE },
       pages: [{ name: "The four tiers", type: "text", text: { content:
         `<p>Every trade has four tiers. The higher the tier, the harder the merchant is to find: a Tier III grandmaster works inside a noble house or a faction, and a Tier IV legend is counted by name, kept by a family, held by a faction, or living secluded.</p>
          <table><tr><th>Tier</th><th>Imperium</th><th>Hellenoria</th><th>Acheaoria</th><th>Where</th><th>How to find one</th><th>Sells</th></tr>${rows}</table>
@@ -39,11 +41,12 @@
     created++;
   }
 
-  const pagesFor = (j) => [
-    { name: "Catalogue", type: "text", text: { content: j.html }, sort: 100, flags: { [FLAG]: { role: "catalogue" } } },
-    { name: "Services", type: "text", text: { content: j.services }, sort: 200, flags: { [FLAG]: { role: "services" } } },
-    { name: "DM edition", type: "text", text: { content: j.dmHtml }, sort: 300, ownership: { default: NONE }, flags: { [FLAG]: { role: "dm" } } },
-  ];
+  // Journeyman and Master shops are easy to find, so players may read those pages; the Grandmaster
+  // and Legendary pages say where the hard-to-find ones are, so they stay with the GM (use Show Players).
+  const pagesFor = (j) => j.tiers.map((t) => ({
+    name: t.name, type: "text", text: { content: t.html }, sort: t.tier * 100,
+    ownership: { default: t.tier <= 2 ? OBSERVER : NONE }, flags: { [FLAG]: { role: `tier-${t.tier}` } },
+  }));
 
   for (const j of data.journals) {
     const oldName = j.name.replace(": Catalogue", " — Catalogue");
@@ -54,7 +57,7 @@
       continue;
     }
     // Convert in place: drop the PDF pages and the old artisans page, then write the HTML pages.
-    const drop = existing.pages.filter((p) => p.type === "pdf" || ["Catalogue", "Services", "DM edition", "Legendary artisans (DM)"].includes(p.name)).map((p) => p.id);
+    const drop = existing.pages.filter((p) => p.type === "pdf" || (["Catalogue", "Services", "DM edition", "Legendary artisans (DM)"].includes(p.name) || p.getFlag("asetheria-shops", "role"))).map((p) => p.id);
     if (drop.length) await existing.deleteEmbeddedDocuments("JournalEntryPage", drop);
     await existing.createEmbeddedDocuments("JournalEntryPage", pagesFor(j));
     if (existing.name !== j.name) await existing.update({ name: j.name });
@@ -111,5 +114,5 @@
     await Item.create(doc);
     items++;
   }
-  ui.notifications.info(`Shop catalogues: ${created} journals created, ${converted} converted to HTML, ${items} items created (${skipped} already there).`);
+  ui.notifications.info(`Shop catalogues: ${created} journals created, ${converted} updated to tier pages, ${items} items created (${skipped} already there).`);
 })();
