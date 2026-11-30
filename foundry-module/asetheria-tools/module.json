@@ -1,0 +1,17 @@
+{
+  "id": "asetheria-tools",
+  "title": "Asetheria Tools",
+  "description": "Shops players can buy from (Item Piles), working rules for the shop items, heist and faction tracking, session-log drafts, the codex bestiary as actors, and the Asetheria calendar with road travel.",
+  "version": "1.0.0",
+  "compatibility": { "minimum": "13", "verified": "14" },
+  "authors": [{ "name": "Asetheria" }],
+  "esmodules": ["scripts/main.js"],
+  "styles": ["styles/tools.css"],
+  "relationships": {
+    "systems": [{ "id": "dnd5e", "type": "system" }],
+    "recommends": [
+      { "id": "item-piles", "type": "module", "reason": "Needed for the shops." },
+      { "id": "asetheria-codex-sync", "type": "module", "reason": "Needed for the calendar, travel and codex roll tables." }
+    ]
+  }
+}

@@ -89,4 +89,26 @@ test.describe("Foundry sync API", () => {
     const r = (await res.json()).results[0];
     expect(r.state).toBe("skipped");
   });
+
+  test("FS-08 the calendar feed needs the token and returns the world date", async ({ request }) => {
+    expect((await request.get("/api/foundry/calendar")).status()).toBe(401);
+    const res = await request.get("/api/foundry/calendar?scope=dm", { headers: auth() });
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveProperty("calendar");
+    expect(Array.isArray(body.events)).toBe(true);
+  });
+
+  test("FS-09 advancing the date rejects bad input and moves forward and back", async ({ request }) => {
+    expect((await request.post("/api/foundry/calendar/advance", { data: { days: 1 } })).status()).toBe(401);
+    const bad = await request.post("/api/foundry/calendar/advance", { headers: auth(), data: { days: "soon" } });
+    expect(bad.status()).toBe(400);
+    const before = await (await request.get("/api/foundry/calendar?scope=dm", { headers: auth() })).json();
+    test.skip(!before.calendar, "no calendar set up in the test database");
+    const fwd = await request.post("/api/foundry/calendar/advance", { headers: auth(), data: { days: 3 } });
+    expect(fwd.status()).toBe(200);
+    const back = await request.post("/api/foundry/calendar/advance", { headers: auth(), data: { days: -3 } });
+    expect(back.status()).toBe(200);
+    expect((await back.json()).calendar.current).toEqual(before.calendar.current);
+  });
 });

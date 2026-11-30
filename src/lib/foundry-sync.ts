@@ -13,6 +13,8 @@ import { refreshEmbeddingsAfterResponse } from "@/lib/embedding-sync";
 import { toCharacterInput, type FoundryActor } from "@/lib/character/foundry";
 import { parseCharacterInput } from "@/lib/character/schema";
 import { validateAndDerive } from "@/lib/character/engine";
+import { advanceDate, getCalendar, MAX_ADVANCE_DAYS } from "@/lib/calendar-store";
+import { parseEventDates } from "@/lib/events";
 
 /**
  * The bridge between the codex and a Foundry VTT world (the `asetheria-codex-sync` module).
@@ -370,4 +372,31 @@ export async function upsertCharacters(input: z.infer<typeof charactersBody>) {
     results.push({ username: c.username, name: built.sheet.name, state: have ? "updated" : "created" });
   }
   return { results };
+}
+
+// ------------------------------------------------------------------------------------ calendar
+
+/** The world calendar, today's date and every dated event (players' or DM view). Null calendar when none is set up. */
+export async function exportCalendar(scope: SyncScope) {
+  const calendar = await getCalendar();
+  if (!calendar) return { version: SYNC_VERSION, calendar: null, events: [] };
+  const rows = await db
+    .select({ slug: entries.slug, name: entries.name, summary: entries.summary, fields: entries.fields, visibility: entries.visibility })
+    .from(entries)
+    .where(and(eq(entries.kind, "event"), ...scopeConditions(scope)));
+  const events = rows.flatMap((r) => {
+    const parsed = parseEventDates(r.fields ?? {}, calendar.config);
+    if (!parsed.ok || !parsed.dates.start) return [];
+    return [{ slug: r.slug, name: r.name, summary: r.summary, visibility: r.visibility, start: parsed.dates.start, end: parsed.dates.end, era: r.fields?.era ?? "" }];
+  });
+  return { version: SYNC_VERSION, calendar, events };
+}
+
+export const advanceBody = z.object({ days: z.number().int().min(-MAX_ADVANCE_DAYS).max(MAX_ADVANCE_DAYS) });
+
+/** Moves the world date (travel, downtime). Credited to the first DM account. */
+export async function advanceCalendar(days: number) {
+  const dmId = await syncAuthorId();
+  if (!dmId) return { ok: false as const, error: "There is no DM account on the site." };
+  return advanceDate({ id: dmId }, days);
 }

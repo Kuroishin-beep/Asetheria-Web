@@ -1,0 +1,19 @@
+.ase-tools { display: grid; gap: 10px; }
+.ase-tools fieldset { border: 1px solid var(--color-border-light-tertiary, #7a7971); border-radius: 6px; padding: 6px 10px 10px; }
+.ase-tools legend { font-weight: 700; padding: 0 4px; }
+.ase-tools .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ase-tools .row > * { flex: 1 1 auto; }
+.ase-tools label.inline { display: inline-flex; gap: 4px; align-items: center; flex: 0 0 auto; }
+.ase-tools .hint { font-size: 12px; opacity: .8; margin: 2px 0 0; }
+.ase-tools table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ase-tools td, .ase-tools th { padding: 3px 4px; border-bottom: 1px solid rgba(127,127,127,.25); text-align: left; }
+.ase-clock { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; margin: 6px 0; }
+.ase-clock .pips { display: flex; gap: 3px; flex-wrap: wrap; }
+.ase-clock .pip { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #b5651d; background: transparent; }
+.ase-clock .pip.on { background: #e08b2c; box-shadow: 0 0 6px #e08b2c; }
+.ase-clock .now { grid-column: 1 / -1; font-size: 12px; opacity: .9; }
+.ase-tools .btns { display: flex; gap: 4px; flex-wrap: wrap; }
+.ase-tools .btns button { flex: 0 0 auto; width: auto; min-width: 28px; padding: 0 8px; line-height: 24px; }
+.ase-standing { font-weight: 700; }
+.ase-date { font-size: 18px; font-weight: 700; }
+.asetheria-tools-button { margin-top: 4px; }

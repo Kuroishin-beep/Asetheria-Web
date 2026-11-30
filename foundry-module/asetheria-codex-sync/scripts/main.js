@@ -34,7 +34,7 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", () => {
-  game.modules.get(MOD).api = { openPanel, pull, pushSessions, pushCharacters, testConnection };
+  game.modules.get(MOD).api = { openPanel, pull, pushSessions, pushCharacters, testConnection, importRollTables, request: (path, opts) => api(path, opts) };
 });
 
 /** A settings-menu entry has to be an Application class; this one just opens the dialog. */
@@ -408,3 +408,63 @@ function queueCharacter(actor) {
 }
 Hooks.on("updateActor", (actor) => queueCharacter(actor));
 for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, (item) => queueCharacter(item.parent));
+
+
+// ----------------------------------------------------------------------------------- import: roll tables
+/** "3", "2 to 4", "01 to 25", "00" (as 100), "1-3": the range a table row covers. */
+function parseRange(text) {
+  const t = String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  const nums = (t.match(/\d+/g) ?? []).map((n) => (n === "00" ? 100 : Number(n)));
+  if (!nums.length || !/^\d/.test(t)) return null;
+  const lo = nums[0];
+  const hi = /(to|-|–)/.test(t) && nums.length > 1 ? nums[1] : lo;
+  return [Math.min(lo, hi), Math.max(lo, hi)];
+}
+
+/** Codex "table" entries become Foundry roll tables in "Asetheria Codex Tables", matched by slug. */
+async function importRollTables() {
+  if (!game.user.isGM) throw new Error("Only the Gamemaster can import tables.");
+  const entries = [];
+  let offset = 0;
+  while (offset !== null) {
+    const page = await api(`/api/foundry/entries?${new URLSearchParams({ scope: "dm", kinds: "table", offset: String(offset), limit: "200" })}`);
+    entries.push(...page.entries);
+    offset = page.nextOffset;
+  }
+  let folder = game.folders.find((f) => f.type === "RollTable" && f.name === "Asetheria Codex Tables" && !f.folder);
+  if (!folder) folder = await Folder.create({ type: "RollTable", name: "Asetheria Codex Tables" });
+  let made = 0, updated = 0, skipped = 0;
+  for (const e of entries) {
+    const dom = new DOMParser().parseFromString(`<div>${e.html}</div>`, "text/html");
+    const table = dom.querySelector("table");
+    if (!table) { skipped++; continue; }
+    const rows = [...table.querySelectorAll("tr")].filter((tr) => tr.querySelector("td"));
+    const results = [];
+    for (const tr of rows) {
+      const cells = [...tr.children].map((c) => c.textContent.replace(/\s+/g, " ").trim());
+      const range = parseRange(cells[0]);
+      if (!range) continue;
+      const text = cells.slice(1).filter(Boolean).join(" · ");
+      if (!text) continue;
+      results.push({ type: "text", name: text.slice(0, 120), description: text, text, range, weight: range[1] - range[0] + 1 });
+    }
+    if (!results.length) { skipped++; continue; }
+    const max = Math.max(...results.map((r) => r.range[1]));
+    const dice = String(e.fields?.dice ?? "").trim();
+    const formula = /^\d*d\d+$/i.test(dice) ? (dice.toLowerCase().startsWith("d") ? `1${dice}` : dice) : `1d${max}`;
+    const data = { name: e.name, formula, folder: folder.id, description: e.summary ?? "", replacement: true, displayRoll: true, flags: { [MOD]: { slug: e.slug } },
+      ownership: { default: e.visibility === "secret" ? CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE : CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER } };
+    const have = game.tables.find((t) => t.getFlag(MOD, "slug") === e.slug);
+    if (have) {
+      await have.update({ name: data.name, formula, description: data.description, ownership: data.ownership });
+      await have.deleteEmbeddedDocuments("TableResult", have.results.map((r) => r.id));
+      await have.createEmbeddedDocuments("TableResult", results);
+      updated++;
+    } else {
+      await RollTable.create({ ...data, results });
+      made++;
+    }
+  }
+  ui.notifications.info(`Codex roll tables: ${made} new, ${updated} updated, ${skipped} without a dice table skipped.`);
+  return { made, updated, skipped };
+}
