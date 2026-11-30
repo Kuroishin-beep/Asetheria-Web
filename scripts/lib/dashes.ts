@@ -29,12 +29,12 @@ function sentenceAfter(s: string): string {
   return m ? m[0] : s;
 }
 
-function rangeToWords(s: string): string {
+export function rangeToWords(s: string): string {
   // 01–25, 1st–5th, 3–4 days, 1,000–2,000 gp. Only en/em dashes: a hyphen between numbers may be maths.
   return s.replace(/(\d(?:st|nd|rd|th)?)(?:[–—]|\s–\s)(?=\d)/g, "$1 to ");
 }
 
-function replaceDashes(s: string, style: "prose" | "name"): string {
+export function replaceDashes(s: string, style: "prose" | "name"): string {
   let out = "";
   let last = 0;
   ANY_DASH_TOKEN.lastIndex = 0;
