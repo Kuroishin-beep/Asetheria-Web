@@ -331,6 +331,19 @@ def foundry_item(it, folder, flags):
                 description=f"<p>{E(it['text'])}</p><p><em>{E(flags['line'])}</em></p>", flags=flags)
 
 
+
+
+def foundry_html(c, dm):
+    """The catalogue as journal HTML: the PDF's body without the page chrome, and without dash punctuation."""
+    doc = page(c, dm)
+    body = doc[doc.index("<body>") + 6: doc.index("</body>")]
+    body = re.sub(r'<div class="kicker">.*?</div>', "", body, count=1)
+    body = re.sub(r"<h1>(.*?)</h1>", r"<h2>\1</h2>", body, count=1)
+    body = body.replace('<td class="n">—</td>', '<td class="n">none</td>').replace(">—<", ">none<")
+    body = re.sub(r"(\d(?:st|nd|rd|th)?)–(\d)", r"\1 to \2", body)
+    body = re.sub(r"\s+—\s+", ", ", body).replace("—", ", ")
+    return body
+
 fitems, fjournals = [], []
 for c in CATALOGUES:
     for k in EMPIRES:
@@ -342,7 +355,7 @@ for c in CATALOGUES:
             fitems.append(foundry_item(it, ["House Exclusives", c["title"]],
                                        dict(profession=c["profession"], tier="III", house=h["house"], line=f"Tier III exclusive of {h['house']} ({h['where']})")))
     fjournals.append(dict(
-        name=f"{c['title']} — Catalogue", pdf=f"{FOUNDRY_DIR}/{c['slug']}.pdf", dmPdf=f"{FOUNDRY_DIR}/dm/{c['slug']}.pdf",
+        name=f"{c['title']}: Catalogue", html=foundry_html(c, False), dmHtml=foundry_html(c, True), pdf=f"{FOUNDRY_DIR}/{c['slug']}.pdf", dmPdf=f"{FOUNDRY_DIR}/dm/{c['slug']}.pdf",
         services="<table><tr><th>Service</th><th>Price</th><th>Notes</th></tr>" + "".join(
             "<tr><td>{}</td><td>{}</td><td>{}</td></tr>".format(E(n), *map(E, svc_price(cost, note))) for n, cost, note in c["services"]) + "</table>",
         legendary="".join(f"<h3>{E(a['name'])}, {E(a['title'])}</h3><p><em>{E(FOUND[a['found']])} · {E(a['home'])}</em></p><p>{E(a['text'])}</p>"

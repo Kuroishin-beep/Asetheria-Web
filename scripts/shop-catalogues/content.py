@@ -949,7 +949,7 @@ cat(
              note="Copies everything and lends almost nothing; a petition costs 5 gp and a wait.",
              items=[
                  dict(name="Archive Copy (one ritual)", kind="consumable", base="Spell Scroll", cost=300, wt=0,
-                      text="A ritual spell of 1st–3rd level, copied for a petitioner; it may be cast only as a ritual, but by anyone who can read the script."),
+                      text="A ritual spell of 1st to 3rd level, copied for a petitioner; it may be cast only as a ritual, but by anyone who can read the script."),
                  dict(name="Magi's Fire-Lamp", kind="focus", base=None, cost=200, wt=2,
                       text="Arcane focus and a lamp: spells you cast while it burns cannot be counterspelled by a caster who cannot see the flame."),
              ]),

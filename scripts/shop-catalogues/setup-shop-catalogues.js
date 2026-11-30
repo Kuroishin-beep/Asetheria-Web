@@ -1,12 +1,14 @@
-// Asetheria shop catalogues -> Foundry (any world, dnd5e 5.x). Run as the Gamemaster. Safe to run twice.
-// Creates: Journal folder "Shop Catalogues" (one journal per catalogue: PDF, services, DM-only artisans + DM PDF,
-// plus "How the Shop Tiers Work"), and Item folders "Empire-Locked Equipment/<empire>" and "House Exclusives/<catalogue>".
+// Asetheria shop catalogues -> Foundry (any world, dnd5e 5.x). Run as the Gamemaster. Safe to run again.
+// Journal folder "Shop Catalogues": one journal per catalogue with HTML pages (Catalogue, Services,
+// DM edition [GM only]) plus "How the Shop Tiers Work". Journals made by an earlier version with PDF
+// pages are converted in place. Item folders: "Empire-Locked Equipment/<empire>", "House Exclusives/<catalogue>".
 (async () => {
   if (!game.user.isGM) return ui.notifications.error("Run this as the Gamemaster.");
   const BASE = "asetheria-shared/catalogues";
   const data = await (await fetch(`${BASE}/foundry-shops.json`, { cache: "no-store" })).json();
   const NONE = CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE;
   const OBSERVER = CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER;
+  const FLAG = "asetheria-shops";
 
   const folderCache = new Map();
   async function folderPath(type, names) {
@@ -23,30 +25,40 @@
 
   // ---------------------------------------------------------------- journals
   const jFolder = await folderPath("JournalEntry", ["Shop Catalogues"]);
-  let made = 0;
+  let created = 0, converted = 0;
+
   if (!game.journal.find((j) => j.name === "How the Shop Tiers Work" && j.folder?.id === jFolder)) {
     const rows = data.tiers.map((t) => `<tr><td><strong>${t.n}. ${t.name}</strong></td><td>${t.local.invicta}</td><td>${t.local.hellenoria}</td><td>${t.local.acheaoria}</td><td>${t.where}</td><td>${t.find}</td><td>${t.sells}</td></tr>`).join("");
     await JournalEntry.create({
       name: "How the Shop Tiers Work", folder: jFolder, ownership: { default: OBSERVER },
       pages: [{ name: "The four tiers", type: "text", text: { content:
-        `<p>Every trade has four tiers. The higher the tier, the harder the merchant is to find: a Tier III grandmaster works inside a noble house or a faction, and a Tier IV legend is counted by name — kept by a family, held by a faction, or living secluded.</p>
+        `<p>Every trade has four tiers. The higher the tier, the harder the merchant is to find: a Tier III grandmaster works inside a noble house or a faction, and a Tier IV legend is counted by name, kept by a family, held by a faction, or living secluded.</p>
          <table><tr><th>Tier</th><th>Imperium</th><th>Hellenoria</th><th>Acheaoria</th><th>Where</th><th>How to find one</th><th>Sells</th></tr>${rows}</table>
          <p><em>Empire-locked equipment is made and sold only inside its empire; outside it, only a shady dealer has one, at triple the price.</em></p>` } }],
     });
-    made++;
+    created++;
   }
+
+  const pagesFor = (j) => [
+    { name: "Catalogue", type: "text", text: { content: j.html }, sort: 100, flags: { [FLAG]: { role: "catalogue" } } },
+    { name: "Services", type: "text", text: { content: j.services }, sort: 200, flags: { [FLAG]: { role: "services" } } },
+    { name: "DM edition", type: "text", text: { content: j.dmHtml }, sort: 300, ownership: { default: NONE }, flags: { [FLAG]: { role: "dm" } } },
+  ];
+
   for (const j of data.journals) {
-    if (game.journal.find((x) => x.name === j.name && x.folder?.id === jFolder)) continue;
-    await JournalEntry.create({
-      name: j.name, folder: jFolder, ownership: { default: OBSERVER },
-      pages: [
-        { name: "Catalogue", type: "pdf", src: j.pdf, sort: 100 },
-        { name: "Services", type: "text", text: { content: j.services }, sort: 200 },
-        { name: "Legendary artisans (DM)", type: "text", text: { content: j.legendary }, ownership: { default: NONE }, sort: 300 },
-        { name: "DM edition (PDF)", type: "pdf", src: j.dmPdf, ownership: { default: NONE }, sort: 400 },
-      ],
-    });
-    made++;
+    const oldName = j.name.replace(": Catalogue", " — Catalogue");
+    const existing = game.journal.find((x) => x.folder?.id === jFolder && (x.name === j.name || x.name === oldName));
+    if (!existing) {
+      await JournalEntry.create({ name: j.name, folder: jFolder, ownership: { default: OBSERVER }, pages: pagesFor(j) });
+      created++;
+      continue;
+    }
+    // Convert in place: drop the PDF pages and the old artisans page, then write the HTML pages.
+    const drop = existing.pages.filter((p) => p.type === "pdf" || ["Catalogue", "Services", "DM edition", "Legendary artisans (DM)"].includes(p.name)).map((p) => p.id);
+    if (drop.length) await existing.deleteEmbeddedDocuments("JournalEntryPage", drop);
+    await existing.createEmbeddedDocuments("JournalEntryPage", pagesFor(j));
+    if (existing.name !== j.name) await existing.update({ name: j.name });
+    converted++;
   }
 
   // ---------------------------------------------------------------- items
@@ -99,6 +111,5 @@
     await Item.create(doc);
     items++;
   }
-  ui.notifications.info(`Shop catalogues: ${made} journals and ${items} items created (${skipped} already there).`);
-  console.log("Asetheria shop catalogues done", { journals: made, items, skipped, basePack: !!pack });
+  ui.notifications.info(`Shop catalogues: ${created} journals created, ${converted} converted to HTML, ${items} items created (${skipped} already there).`);
 })();

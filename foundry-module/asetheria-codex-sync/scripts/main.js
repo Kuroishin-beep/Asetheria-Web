@@ -83,15 +83,24 @@ async function openPanel() {
         <label><input type="checkbox" name="autoPushCharacters" ${get("autoPushCharacters") ? "checked" : ""}> Push player characters automatically when they change</label>
       </fieldset>
     </div>`;
-  const save = async (form) => {
-    const fd = new foundry.applications.ux.FormDataExtended(form).object;
-    await set("siteUrl", String(fd.siteUrl ?? "").trim());
-    await set("token", String(fd.token ?? "").trim());
+  const save = async (form, dialog) => {
+    // Read the inputs directly: works whatever form wrapper this Foundry version gives the dialog.
+    const root = form ?? dialog?.element ?? document;
+    const value = (name) => root.querySelector(`[name="${name}"]`)?.value ?? "";
+    const clean = (v) => String(v).trim().replace(/^["']+|["']+$/g, "").trim();
+    const fd = {
+      siteUrl: value("siteUrl"), token: value("token"), sessionFolder: value("sessionFolder"),
+      scope: root.querySelector('input[name="scope"]:checked')?.value ?? "dm",
+      playersRead: root.querySelector('input[name="playersRead"]')?.checked ?? true,
+      autoPushCharacters: root.querySelector('input[name="autoPushCharacters"]')?.checked ?? false,
+    };
+    await set("siteUrl", clean(fd.siteUrl).replace(/\/+$/, ""));
+    await set("token", clean(fd.token));
     await set("scope", fd.scope === "player" ? "player" : "dm");
     await set("playersRead", Boolean(fd.playersRead));
     await set("sessionFolder", String(fd.sessionFolder ?? "Session Logs").trim() || "Session Logs");
     await set("autoPushCharacters", Boolean(fd.autoPushCharacters));
-    const chosen = [...form.querySelectorAll('input[name="kind"]:checked')].map((i) => i.value);
+    const chosen = [...root.querySelectorAll('input[name="kind"]:checked')].map((i) => i.value);
     await set("kinds", chosen.length ? chosen : DEFAULT_KINDS);
   };
   const action = await foundry.applications.api.DialogV2.wait({
@@ -100,11 +109,11 @@ async function openPanel() {
     content,
     rejectClose: false,
     buttons: [
-      { action: "test", label: "Test connection", icon: "fa-solid fa-plug", callback: async (e, b) => (await save(b.form), "test") },
-      { action: "pull", label: "Pull changes", icon: "fa-solid fa-download", default: true, callback: async (e, b) => (await save(b.form), "pull") },
-      { action: "full", label: "Full re-pull", icon: "fa-solid fa-arrows-rotate", callback: async (e, b) => (await save(b.form), "full") },
-      { action: "sessions", label: "Push session logs", icon: "fa-solid fa-upload", callback: async (e, b) => (await save(b.form), "sessions") },
-      { action: "characters", label: "Push characters", icon: "fa-solid fa-user-shield", callback: async (e, b) => (await save(b.form), "characters") },
+      { action: "test", label: "Test connection", icon: "fa-solid fa-plug", callback: async (e, b, d) => (await save(b.form, d), "test") },
+      { action: "pull", label: "Pull changes", icon: "fa-solid fa-download", default: true, callback: async (e, b, d) => (await save(b.form, d), "pull") },
+      { action: "full", label: "Full re-pull", icon: "fa-solid fa-arrows-rotate", callback: async (e, b, d) => (await save(b.form, d), "full") },
+      { action: "sessions", label: "Push session logs", icon: "fa-solid fa-upload", callback: async (e, b, d) => (await save(b.form, d), "sessions") },
+      { action: "characters", label: "Push characters", icon: "fa-solid fa-user-shield", callback: async (e, b, d) => (await save(b.form, d), "characters") },
     ],
   });
   try {
@@ -123,7 +132,8 @@ async function openPanel() {
 async function api(path, { method = "GET", body } = {}) {
   const site = String(get("siteUrl") ?? "").replace(/\/+$/, "");
   const token = get("token");
-  if (!site || !token) throw new Error("Set the codex website and the sync token first.");
+  if (!site) throw new Error("The codex website address is empty. Open the panel and enter it (https://asetheria-web.netlify.app).");
+  if (!token) throw new Error("The sync token is empty. Paste the same FOUNDRY_SYNC_TOKEN you saved in Netlify into the panel's Sync token box, then press Test connection.");
   let res;
   try {
     res = await fetch(`${site}${path}`, {
