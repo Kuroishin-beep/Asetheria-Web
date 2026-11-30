@@ -64,6 +64,25 @@
     converted++;
   }
 
+  // ---------------------------------------------------------------- player handouts
+  // "Shop Catalogues (Player Handouts)/<profession>/<profession>: <tier>", hidden until you use Show Players.
+  // Grandmaster and Legendary have one page per house and per artisan, so you can show just the one found.
+  let handouts = 0;
+  for (const j of data.journals) {
+    const hFolder = await folderPath("JournalEntry", ["Shop Catalogues (Player Handouts)", j.profession]);
+    for (const h of j.handouts) {
+      const pages = h.pages.map((pg, i) => ({ name: pg.name, type: "text", text: { content: pg.html }, sort: (i + 1) * 100 }));
+      const have = game.journal.find((x) => x.folder?.id === hFolder && x.name === h.name);
+      if (have) {
+        await have.deleteEmbeddedDocuments("JournalEntryPage", have.pages.map((pg) => pg.id));
+        await have.createEmbeddedDocuments("JournalEntryPage", pages);
+      } else {
+        await JournalEntry.create({ name: h.name, folder: hFolder, ownership: { default: NONE }, sort: h.tier * 100, pages });
+      }
+      handouts++;
+    }
+  }
+
   // ---------------------------------------------------------------- items
   const pack = game.packs.get("dnd5e.items");
   const index = pack ? await pack.getIndex() : [];
@@ -114,5 +133,5 @@
     await Item.create(doc);
     items++;
   }
-  ui.notifications.info(`Shop catalogues: ${created} journals created, ${converted} updated to tier pages, ${items} items created (${skipped} already there).`);
+  ui.notifications.info(`Shop catalogues: ${created} journals created, ${converted} updated to tier pages, ${handouts} player handouts, ${items} items created (${skipped} already there).`);
 })();

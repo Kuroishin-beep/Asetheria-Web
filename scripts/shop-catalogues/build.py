@@ -401,6 +401,36 @@ def tier_pages(c):
     return [dict(name=f"{n}. {t['name']}", tier=n, html=nodash(h)) for n, t, h in
             ((1, t1, journeyman), (2, t2, master), (3, t3, grandmaster), (4, t4, legendary))]
 
+
+
+def handouts(c):
+    """Four player-safe journals per profession. Grandmaster and Legendary have a page per house and per artisan."""
+    t1, t2, t3, t4 = TIERS
+    tiers = tier_pages(c)  # Journeyman and Master pages hold nothing secret
+    def page(name, html):
+        return dict(name=name, html=nodash(html))
+    out = [
+        dict(tier=1, name=f"{c['title']}: Journeyman", pages=[page("Journeyman catalogue", tiers[0]["html"])]),
+        dict(tier=2, name=f"{c['title']}: Master", pages=[page("Master catalogue", tiers[1]["html"])]),
+    ]
+    gm = [page("What a grandmaster sells",
+               f'<h2>{E(c["title"])}: Grandmaster</h2><p><em>{E(t3["local"]["invicta"])} · {E(t3["local"]["hellenoria"])} · {E(t3["local"]["acheaoria"])}</em></p>'
+               f'<p>Grandmasters work inside a noble house or a faction, never on the street. They make exclusives sold to no one else, take commissions in their own materials, and keep the standard stock on hand at the Expensive price, always of the best quality.</p>'
+               f'<p>Hard sell {c["caps"][0]*4:,} gp · daily cap {c["caps"][1]*4:,} gp. Services the same day, for double the price.</p>')]
+    for h in c["exclusives"]:
+        gm.append(page(h["house"], f'<h2>{E(h["house"])}</h2><p><em>{E(h["of"])} · {E(h["where"])}</em></p><p>{E(h["note"])}</p>'
+                                   f'<h3>House exclusives</h3>{items_table(h["items"])}'))
+    out.append(dict(tier=3, name=f"{c['title']}: Grandmaster", pages=gm))
+    lg = [page("What the street says",
+               f'<h2>{E(c["title"])}: Legendary</h2><p>There are {len(c["legendary"])} {E(c["profession"].lower())}s of legend alive on the continent. '
+               f'Nobody sells their work; it is commissioned, and they choose the client. What the street says:</p><ul>'
+               + "".join(f"<li><em>{E(a['rumour'])}</em></li>" for a in c["legendary"]) + "</ul>")]
+    for a in c["legendary"]:
+        lg.append(page(a["name"], f'<h2>{E(a["name"])}</h2><p><em>{E(a["title"])}</em></p>'
+                                  f'<h3>What they will make</h3><p>{E(a["commission"])}</p><p><em>What the street says:</em> {E(a["rumour"])}</p>'))
+    out.append(dict(tier=4, name=f"{c['title']}: Legendary", pages=lg))
+    return out
+
 fitems, fjournals = [], []
 for c in CATALOGUES:
     for k in EMPIRES:
@@ -412,7 +442,7 @@ for c in CATALOGUES:
             fitems.append(foundry_item(it, ["House Exclusives", c["title"]],
                                        dict(profession=c["profession"], tier="III", house=h["house"], line=f"Tier III exclusive of {h['house']} ({h['where']})")))
     fjournals.append(dict(
-        name=f"{c['title']}: Catalogue", html=foundry_html(c, False), dmHtml=foundry_html(c, True), tiers=tier_pages(c), pdf=f"{FOUNDRY_DIR}/{c['slug']}.pdf", dmPdf=f"{FOUNDRY_DIR}/dm/{c['slug']}.pdf",
+        name=f"{c['title']}: Catalogue", html=foundry_html(c, False), dmHtml=foundry_html(c, True), tiers=tier_pages(c), handouts=handouts(c), profession=c['title'], pdf=f"{FOUNDRY_DIR}/{c['slug']}.pdf", dmPdf=f"{FOUNDRY_DIR}/dm/{c['slug']}.pdf",
         services="<table><tr><th>Service</th><th>Price</th><th>Notes</th></tr>" + "".join(
             "<tr><td>{}</td><td>{}</td><td>{}</td></tr>".format(E(n), *map(E, svc_price(cost, note))) for n, cost, note in c["services"]) + "</table>",
         legendary="".join(f"<h3>{E(a['name'])}, {E(a['title'])}</h3><p><em>{E(FOUND[a['found']])} · {E(a['home'])}</em></p><p>{E(a['text'])}</p>"
